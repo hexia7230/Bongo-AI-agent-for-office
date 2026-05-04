@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IT Diagnostic Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.15/lodash.min.js"></script>
+<script src="https://unpkg.com/gsap@3/dist/gsap.min.js"></script>
+<script src="https://s3-us-west-2.amazonaws.com/s.cdpn.io/16327/DrawSVGPlugin3.min.js"></script>
+<style>
+  :root {
+    --accent: #2563eb;
+    --accent-light: #eff6ff;
+    --accent-grad: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    --accent-glow: rgba(37,99,235,0.2);
+    --text: #1e293b;
+    --text-secondary: #475569;
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-alt: #f1f5f9;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --radius: 16px;
+    --radius-lg: 24px;
+    --shadow: 0 10px 15px -3px rgba(0,0,0,0.05), 0 4px 6px -2px rgba(0,0,0,0.02);
+    --shadow-lg: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    --yes: #10b981;
+    --no: #ef4444;
+    --unknown: #8b5cf6;
+    --unknown-bg: #f1f5f9;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Inter', system-ui, -apple-system, sans-serif;
+
+    /* Bongo Cat Colors - Body changed to white as requested */
+    --cat-bg: #ffffff;
+    --green: #22c55e;
+    --pink: #ec4899;
+    --blue: #3b82f6;
+    --orange: #f59e0b;
+    --cyan: #06b6d4;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 60px 20px; background-attachment: fixed; font-weight: 600; }
+
+  header { width: 100%; max-width: 850px; padding: 0 20px; margin-bottom: 32px; display: flex; justify-content: center; }
+  .header-live-badge { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; color: var(--accent); border: 1.5px solid var(--accent); padding: 5px 12px; border-radius: 20px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; background: rgba(255,255,255,0.5); backdrop-filter: blur(4px); }
+
+  .main-layout { width: 100%; max-width: 850px; display: flex; flex-direction: column; gap: 24px; }
+  
+  .message-block, .intro-block, .result-block { 
+    background: var(--surface); border-radius: var(--radius-lg); position: relative;
+    padding: 40px; box-shadow: var(--shadow-lg); border: 1px solid var(--border);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    animation: slideIn 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .message-block::before, .intro-block::before, .result-block::before {
+    content: ''; position: absolute; top:0; left:0; width:100%; height:5px;
+    background: var(--accent-grad); border-radius: var(--radius-lg) var(--radius-lg) 0 0; z-index: 1;
+  }
+
+  .agent-icon-wrap {
+    width: 56px; height: 56px; border-radius: 100%; border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center; background: white;
+    position: relative; flex-shrink: 0; margin-bottom: 24px; box-shadow: var(--shadow);
+  }
+  .agent-icon-inner {
+    width: 44px; height: 44px; border-radius: 100%; 
+    background: var(--accent-grad); border: 2px solid white;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 15px var(--accent-glow);
+  }
+  .agent-dot { width:10px; height:10px; border-radius:50%; background:white; box-shadow: 0 0 8px white; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+
+  .hint-bar { 
+    display:inline-flex; align-items:center; gap:10px; font-size:11px; font-family:var(--mono); 
+    color:var(--accent); margin-bottom:20px; padding:6px 14px; 
+    background: var(--accent-light); border: 1px solid var(--accent); border-radius: 6px;
+  }
+  .hint-label { font-weight:800; text-transform:uppercase; letter-spacing: 0.1em; }
+  .question-text { font-size:24px; font-weight:700; line-height:1.4; color:var(--text); margin-bottom:8px; }
+  .question-sub { font-size:15px; color:var(--text-secondary); line-height:1.6; margin-bottom:32px; }
+
+  .answer-buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { 
+    padding: 14px 28px; border-radius: var(--radius); border: 1.5px solid var(--border);
+    font-family: var(--sans); font-size: 15px; font-weight: 700; cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); background: white;
+    color: var(--text); display: inline-flex; align-items: center; gap: 10px;
+    box-shadow: var(--shadow);
+  }
+  .btn:hover { transform: translateY(-3px); box-shadow: 0 8px 20px -5px rgba(0,0,0,0.1); border-color: var(--accent); }
+  
+  .btn-yes { background: var(--yes); color: white; border: none; }
+  .btn-yes:hover { background: #059669; box-shadow: 0 6px 15px rgba(16, 185, 129, 0.3); }
+  
+  .btn-no { background: var(--no); color: white; border: none; }
+  .btn-no:hover { background: #dc2626; box-shadow: 0 6px 15px rgba(239, 68, 68, 0.3); }
+
+  .btn-unknown { background: var(--unknown); color: white; border: none; }
+  .btn-unknown:hover { background: #7c3aed; box-shadow: 0 6px 15px rgba(139, 92, 246, 0.3); }
+
+  .thinking-block { display:none; flex-direction:column; align-items:center; justify-content:center; gap:0; overflow:hidden; min-height:220px; width:100%; }
+  .thinking-block.visible { display:flex; }
+  .bc-container { width:300px; height:180px; }
+  .bc-container svg { width:100%; height:100%; overflow:visible; }
+  #bongo-cat { fill:none; stroke-linecap:round; stroke-linejoin:round; stroke-width:4; }
+  #bongo-cat .laptop-cover, #bongo-cat .headphone .band { fill:none; }
+  #bongo-cat .paw, #bongo-cat .head { stroke:var(--bc-orange); }
+  #bongo-cat .laptop-keyboard { stroke-width:2; stroke:var(--bc-blue); }
+  #bongo-cat .terminal-code { stroke-width:5; stroke:var(--bc-cyan); }
+  #bongo-cat .music .note, #bongo-cat .laptop-base, #bongo-cat .laptop-cover, #bongo-cat .paw .pads { stroke:var(--bc-pink); }
+  #bongo-cat .table line, #bongo-cat .headphone .band, #bongo-cat .headphone .speaker path:nth-child(3) { stroke:var(--bc-green); }
+  #bongo-cat .terminal-frame, #bongo-cat .headphone .speaker path:nth-child(2) { stroke:var(--bc-blue); }
+  #bongo-cat .headphone .speaker path:first-child { stroke:var(--bc-cyan); }
+  .thinking-text { font-family:var(--mono); font-size:13px; color:var(--accent); font-weight:500; margin-top:0; letter-spacing:0.05em; }
+
+  .category-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 12px; }
+  .category-card { 
+    background: white; border: 1.5px solid var(--border); border-radius: var(--radius);
+    padding: 28px; cursor: pointer; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .category-card:hover { 
+    transform: translateY(-5px); border-color: var(--accent);
+    box-shadow: 0 15px 30px -5px rgba(0,0,0,0.1);
+  }
+  .cat-icon { width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; margin-bottom:8px; background: var(--accent-light); }
+  .cat-icon svg { width:24px; height:24px; fill: var(--accent); }
+  .cat-title { font-size:14px; font-weight:700; }
+  .cat-desc { font-size:11px; color:var(--text-secondary); line-height:1.4; }
+
+  @keyframes slideIn { from { opacity: 0; transform: translateY(20px); filter: blur(10px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
+  
+  .result-block { display:none; }
+  .result-block.visible { display:block; }
+  .intro-tag { font-family:var(--mono); font-size:10px; text-transform:uppercase; letter-spacing:0.2em; color:var(--accent); font-weight:800; margin-bottom:12px; display:block; }
+  .intro-heading { font-size:28px; font-weight:800; margin-bottom:12px; line-height:1.2; }
+  .intro-desc { font-size:15px; color:var(--text-secondary); line-height:1.6; margin-bottom:32px; }
+  .intro-choose { font-size:11px; font-family:var(--mono); text-transform:uppercase; letter-spacing:0.15em; color:var(--text-tertiary); margin-bottom:20px; border-top:1px solid var(--border); padding-top:20px; font-weight:700; }
+  
+  .conf-bar { background: var(--border); height: 8px; border-radius: 4px; overflow: hidden; }
+  .conf-fill { height: 100%; background: var(--accent-grad); box-shadow: 0 0 10px var(--accent-glow); transition: width 1s ease; }
+  
+  .result-header { display:flex; align-items:center; gap:20px; margin-bottom:32px; }
+  .result-icon-wrap {
+    width: 60px; height: 60px; border-radius: 100%; border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center; background: white;
+    position: relative; flex-shrink: 0; box-shadow: var(--shadow);
+  }
+  .result-icon-inner {
+    width: 46px; height: 46px; border-radius: 100%; 
+    display: flex; align-items: center; justify-content: center; font-size:22px;
+    box-shadow: inset 0 0 0 4px white;
+  }
+  .result-icon-inner.success { background: var(--yes); color:white; }
+  .result-icon-inner.escalate { background: var(--no); color:white; }
+  
+  .result-title { font-size:22px; font-weight:800; color:var(--text); line-height:1.2; }
+  .result-subtitle { font-size:13px; color:var(--text-secondary); margin-top:4px; }
+  .result-diagnosis { font-size:11px; font-weight:700; color:var(--accent); font-family:var(--mono); text-transform:uppercase; letter-spacing:0.12em; margin-bottom:10px; display:block; }
+  .result-desc { font-size:17px; line-height:1.5; font-weight:700; margin-bottom:24px; color:var(--text); }
+  
+  .steps-list { display:flex; flex-direction:column; gap:10px; margin-bottom:32px; }
+  .step-item { display:flex; gap:16px; align-items:flex-start; padding:16px 20px; background:var(--surface-alt); border-radius:var(--radius); border:1px solid var(--border); }
+  .step-num-circle { width:26px; height:26px; border-radius:50%; background:var(--accent); color:white; font-size:12px; font-family:var(--mono); font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .step-text { font-size:14px; line-height:1.5; color:var(--text); }
+  .result-section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.15em; color: var(--text-tertiary); margin-top: 32px; margin-bottom: 12px; font-weight: 700; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .history-list { display: flex; flex-direction: column; gap: 8px; background: var(--surface-alt); padding: 16px; border-radius: var(--radius); border: 1px dashed var(--border); margin-bottom: 24px; }
+  .history-item { font-size: 13px; display: flex; justify-content: space-between; color: var(--text-secondary); }
+  .history-item strong { color: var(--accent); font-family: var(--mono); text-transform: uppercase; font-size: 11px; }
+  
+  .result-actions { display:flex; gap:12px; flex-wrap:wrap; padding-top:24px; border-top:1px solid var(--border); }
+  .btn-restart { background: var(--accent); color:white; border:none; padding: 14px 28px; border-radius: var(--radius); font-weight: 700; cursor: pointer; transition: 0.2s; }
+  .btn-restart:hover { opacity: 0.9; transform: translateY(-2px); }
+  .btn-secondary { background: white; color: var(--text); border: 1.5px solid var(--border); padding: 14px 28px; border-radius: var(--radius); font-weight: 700; cursor: pointer; transition: 0.2s; }
+  .btn-secondary:hover { border-color: var(--accent); transform: translateY(-2px); }
+
+  ::-webkit-scrollbar { width:5px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--border-strong); border-radius:3px; }
+
+  @media(max-width:600px){
+    .category-grid{grid-template-columns:1fr;}
+    .message-block, .intro-block, .result-block { padding: 24px; }
+  }
+  .cursor { display:inline-block; width:2px; height:1em; background:var(--accent); margin-left:1px; vertical-align:text-bottom; animation:blink 1s step-end infinite; }
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0;} }
+  .hidden { display:none !important; }
+
+  /* New Intro Styles */
+  .cat-intro-container { display: flex; flex-direction: column; align-items: center; margin-bottom: 40px; position: relative; }
+  .speech-bubble {
+    background: #fff; border: 2px solid var(--accent); border-radius: 20px; padding: 15px 25px; 
+    position: relative; margin-bottom: 30px; font-weight: 700; color: var(--text);
+    box-shadow: 0 10px 20px rgba(37,99,235,0.1); font-size: 18px;
+    animation: float 3s ease-in-out infinite;
+  }
+  .speech-bubble::after {
+    content: ''; position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%);
+    border-width: 10px 10px 0; border-style: solid; border-color: var(--accent) transparent;
+  }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+
+  .selection-container { display: flex; flex-direction: column; align-items: center; gap: 20px; width: 100%; max-width: 460px; margin: 0 auto; }
+  .styled-select {
+    width: 100%; padding: 18px 24px; border-radius: 16px; border: 2px solid var(--border);
+    background: white; font-size: 16px; font-weight: 600; color: var(--text);
+    appearance: none; cursor: pointer; transition: all 0.3s;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 24px center; background-size: 16px;
+  }
+  .styled-select:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 10px 20px rgba(37,99,235,0.05); }
+  .styled-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-glow); }
+  
+  .btn-start-diag {
+    width: 100%; padding: 18px; border-radius: 16px; background: var(--accent-grad);
+    color: white; border: none; font-size: 18px; font-weight: 800; cursor: pointer;
+    transition: all 0.3s; box-shadow: 0 10px 20px var(--accent-glow);
+  }
+  .btn-start-diag:hover { transform: translateY(-3px); box-shadow: 0 15px 30px var(--accent-glow); filter: brightness(1.1); }
+  .btn-start-diag:active { transform: translateY(-1px); }
+  
+  .intro-bc-wrap { width: 400px; height: 180px; margin-top: -20px; }
+  .intro-bc-wrap .bc-container { height: 100%; width: 100%; }
+  
+  /* Bongo Cat Scoped Styles from Sample */
+  .bongo-cat {
+    fill: var(--cat-bg);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 4;
+  }
+  .bongo-cat .laptop-cover,
+  .bongo-cat .headphone .band {
+    fill: none;
+  }
+  .bongo-cat .paw, .bongo-cat .head {
+    stroke: var(--orange);
+  }
+  .bongo-cat .laptop-keyboard {
+    stroke-width: 2;
+  }
+  .bongo-cat .terminal-code {
+    stroke-width: 5;
+  }
+  .bongo-cat .music .note,
+  .bongo-cat .laptop-base,
+  .bongo-cat .laptop-cover,
+  .bongo-cat .paw .pads {
+    stroke: var(--pink);
+  }
+  .bongo-cat .table line,
+  .bongo-cat .headphone .band,
+  .bongo-cat .headphone .speaker path:nth-child(3) {
+    stroke: var(--green);
+  }
+  .bongo-cat .terminal-frame,
+  .bongo-cat .laptop-keyboard,
+  .bongo-cat .headphone .speaker path:nth-child(2) {
+    stroke: var(--blue);
+  }
+  .bongo-cat .terminal-code,
+  .bongo-cat .headphone .speaker path:first-child {
+    stroke: var(--cyan);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-live-badge">
+    <span class="agent-dot"></span>
+    System Diagnostic Active
+  </div>
+</header>
+
+<main class="main-layout">
+  <div id="questionArea"></div>
+  <div class="result-block" id="resultBlock"></div>
+
+    <!-- INTRO BLOCK -->
+    <div class="intro-block" id="introBlock">
+      <div class="cat-intro-container">
+        <div class="speech-bubble">What can I do for you today?</div>
+        <div class="intro-bc-wrap">
+          <div class="bc-container">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 783.55 354.91" class="bongo-cat" id="bongo-cat-1">
+              <g class="head">
+                <path d="M280.4,221l383.8,62.6a171.4,171.4,0,0,0-9.2-40.5,174,174,0,0,0-28.7-50.5,163.3,163.3,0,0,0,3.2-73.8c-11.6-1.9-42,14.2-44.5,17.5-19.6-24-88.5-52.7-153.7-48.1A78.8,78.8,0,0,0,398,67.1c-9.8,2.9-19,29.7-19.4,33.7a320,320,0,0,0-31.7,23.6c-14,11.8-28.9,24.4-42.5,44.3A173,173,0,0,0,280.4,221Z"></path>
+                <path d="M396.6,178.6c.4.9,2.7,6.5,8.5,8.4s13.4-1.2,17.2-7.9c-.9,7.5,3.8,14.3,10.4,16a14.4,14.4,0,0,0,15-5.7"></path>
+                <path d="M474,179.2a6.6,6.6,0,0,0-4.9,3.6,6,6,0,0,0,1.5,7.3,6,6,0,0,0,7.9-1c2.3-2.6,2-7,.2-8s-5.9,1.6-5.7,3.5,1.9,2.8,3.2,2.3,1.1-2.2,1.1-2.3"></path>
+                <path d="M365.4,168.9c0,.3-.8,3.6,1.5,6a5.9,5.9,0,0,0,7.2,1.4,6.1,6.1,0,0,0,2.2-7.7c-1.5-3.1-5.7-4.5-7.3-3.2s-.8,6,1,6.6,3.3-.7,3.3-2.1-1.5-1.8-1.6-1.9"></path>
+                <g class="headphone headphone-right">
+                  <g class="speaker">
+                    <path d="M400.7,80.2c-14.1-20.8-40.2.3-50.7,15-8.7,12.2-9.7,30.3,2.8,37.3,5.4-9,11.8-15.6,21-26.2A214.1,214.1,0,0,1,400.7,80.2Z"></path>
+                    <path d="M381.5,79.4c-6.6-7.5-9.6-5.8-12.3-5.5-16.3,1.3-32,20.3-27.8,33.9a21.8,21.8,0,0,0,5.9,8.5c1.7-2.6,3.5-5.1,5.4-7.7A150.7,150.7,0,0,1,381.5,79.4Z"></path>
+                    <path d="M367.3,77.8a13.1,13.1,0,0,0-5.1-1.8c-8.5-.9-18.7,7.5-18.4,16.1a12.8,12.8,0,0,0,2.6,7c3.1-3.3,6.3-6.8,9.6-10.2S363.6,81.3,367.3,77.8Z"></path>
+                  </g>
+                  <path class="band" d="M515,40.6c-15.9-4.6-57-14.1-104,2.3a166.9,166.9,0,0,0-60.9,37.3"></path>
+                </g>
+              </g>
+              <g class="music music-right">
+                <g class="note"><g><path d="M368.5,46.5c.5,2.1,1.2,3.5,3.8,6.3s5.1,4.3,6.5,7.2a11.1,11.1,0,0,1,.7,2,10.5,10.5,0,0,1-.7,6.5"></path><path d="M368.5,46.5a20.8,20.8,0,0,0,2.4,11.7c2.3,4.4,5,5.4,6.8,9.5a17.5,17.5,0,0,1,.4,11"></path><line x1="368.5" y1="47.7" x2="368.5" y2="92.8"></line><path d="M368.5,92.8c.1-3.1-4.7-6.3-9-6.3s-8.7,2.7-8.7,5.8,4.8,5.7,8.7,5.8S368.3,95.8,368.5,92.8Z"></path></g></g>
+                <g class="note"><g><polyline points="350 81.7 350 43.5 382.7 50.7 382.7 89.5"></polyline><path d="M350,82.3c0-3.1-4.5-5.7-8.2-5.9s-9.3,2.8-9.2,6,4.7,5.7,8.6,5.7S349.9,85.5,350,82.3Z"></path><path d="M382.7,89.9c0-3.1-4.4-5.7-8.2-5.8s-9.3,2.7-9.2,5.9,4.7,5.7,8.7,5.7S382.7,93.1,382.7,89.9Z"></path></g></g>
+              </g>
+              <g class="table"><polygon points="25.3 158.5 783.2 293 513 354.9 25.3 158.5"></polygon></g>
+              <polygon class="laptop-base" points="103.2 263.6 258.9 219.3 636.5 294.4 452.1 339 103.2 263.6"></polygon>
+              <g class="laptop-keyboard">
+                <polygon points="369.6 265.6 255.3 244.3 380.9 262.3 369.6 265.6"></polygon>
+                <polygon points="235.9 256.4 219.8 253.2 245.3 253.4 235.9 256.4"></polygon>
+                <polygon points="473.1 303.7 248.4 258.9 486.2 300.4 473.1 303.7"></polygon>
+                <polygon points="410.3 300.2 202.7 257.5 422.4 297.1 410.3 300.2"></polygon>
+                <polygon points="448.5 308.1 427 303.7 461.2 304.9 448.5 308.1"></polygon>
+                <polygon points="200.1 264.7 186 261.7 208.9 261.8 200.1 264.7"></polygon>
+                <polygon points="221.1 269.1 206.6 266.1 230.3 266.2 221.1 269.1"></polygon>
+                <polygon points="361.4 298.9 230 271 372.7 295.9 361.4 298.9"></polygon>
+                <polygon points="442.8 279.2 383.7 268.2 455.4 275.9 442.8 279.2"></polygon>
+                <polygon points="524.6 294.4 458.6 282.1 538.6 291 524.6 294.4"></polygon>
+                <polygon points="424.7 312.4 374.6 301.7 437 309.3 424.7 312.4"></polygon>
+                <polygon points="409.1 277.3 397.6 278.8 511.8 296.7 409.1 277.3"></polygon>
+                <polygon points="394.2 274.5 246.7 246.5 382.8 276.8 394.2 274.5"></polygon>
+              </g>
+              <g class="paw paw-right">
+                <path class="down" d="M289.1,181.7c-12.1,9.8-20.6,20.7-20.7,32.1-.2,9,3.8,20.4,13.3,25.2s20.1.6,29.6-3.4c13.4-5.7,23.9-14.6,29.4-21.5"></path>
+                <g class="up">
+                  <path d="M327.3,170c-.4-1.4-6.3-18.8-23.5-23.5-.8-.2-18.6-4.7-28.9,6.3-8.4,9.1-6,22.5-4.6,30.2a54.3,54.3,0,0,0,8.1,19.9"></path>
+                  <g class="pads">
+                    <path d="M297.2,154.8c1-.5,2.7-.1,3,.6s-1.4,2.4-2.6,2.1a1.6,1.6,0,0,1-1.1-1.2A1.6,1.6,0,0,1,297.2,154.8Z"></path>
+                    <path d="M285.8,159.4c.3-.4,1-1.1,1.7-.8s.9,1.4.8,2.2-1.8,2.1-2.5,1.5S285.2,160.4,285.8,159.4Z"></path>
+                    <path d="M276.9,171c.5-.4,2.7-.3,3.2.6s-.6,1.8-1.4,1.8S276.2,171.6,276.9,171Z"></path>
+                    <path d="M296.4,168.6c2.3-.9,6.4,6.3,7.6,9s-5.2,4.5-7.4,6-5.1-6.1-5.9-8.3S293.7,169.8,296.4,168.6Z"></path>
+                  </g>
+                </g>
+              </g>
+              <polygon class="terminal-frame" points="93.8 63.3 284.1 73 335.9 230.5 146.2 197.6 93.8 63.3"></polygon>
+              <g class="terminal-code">
+                <line x1="260.2" y1="92.3" x2="212.2" y2="88.7"></line><line x1="197.3" y1="87.5" x2="145.2" y2="83.5"></line><line x1="251" y1="104.2" x2="223.4" y2="101.8"></line><line x1="209.4" y1="100.5" x2="154.4" y2="95.6"></line>
+              </g>
+              <polygon class="laptop-cover" points="103.2 263.6 452.1 339 360.8 12.4 2 2 103.2 263.6"></polygon>
+              <g class="paw paw-left">
+                <g class="up">
+                  <path d="M586.6,208.8c-.6-2.3-4.2-15.6-17.2-22.2-2.7-1.3-12.8-6.4-23.6-1.8s-14.6,16.5-14.8,18.4c-1.2,9-.7,18.4,2.4,26.1,2.4,6,7.5,17.2,9.7,20.2"></path>
+                  <g class="pads"><path d="M561.4,194.9a2.7,2.7,0,0,1,3,.5c.4,1-1.4,2.4-2.6,2.2a1.5,1.5,0,0,1-1.1-1.3A1.2,1.2,0,0,1,561.4,194.9Z"></path></g>
+                </g>
+                <path class="down" d="M534.1,231.4c-19.7,6-32.9,18.4-34.2,29.1a30.1,30.1,0,0,0,1.7,14.1,24.8,24.8,0,0,0,6.1,8.8c6,5.1,16.8,4,38-3.9a288.7,288.7,0,0,0,46.5-22.1"></path>
+              </g>
+              <g class="headphone headphone-left">
+                <g class="speaker">
+                  <path d="M609.5,137.3c-17.1,6.3-20.7,51.4-4.5,67.3,11.3,5.9,8.2.5,14.5-6.3,16.9-8.9,10.1-11,11.5-27.5,8.1-40.1"></path>
+                  <path d="M626.5,196.1c2.7-.4,5.9-2.6,9.3-6,6.6-6.6,6.8-16.6,5.8-24s-4.2-16.1-11.3-19.7a18.7,18.7,0,0,0-10.9-1.9"></path>
+                  <path d="M631.6,151c-4.5,3.3-.5,27.1,3.8,28.2s6.9-6.6,6.2-13.1S637.4,153.5,631.6,151Z"></path>
+                </g>
+                <path class="band" d="M638.9,157.7c-4-16.8-25.9-61.9-75.3-95.3A155.5,155.5,0,0,0,515,40.6"></path>
+              </g>
+              <g class="music music-left">
+                <g class="note"><g><path d="M633.3,119.9c.6,2,1.3,3.5,3.8,6.3s5.2,4.3,6.5,7.2a6.9,6.9,0,0,1,.7,1.9,10.2,10.2,0,0,1-.7,6.6"></path><line x1="633.3" y1="121.1" x2="633.3" y2="166.2"></line><path d="M633.3,166.2c.2-3.2-4.6-6.3-8.9-6.3s-8.7,2.6-8.7,5.7,4.7,5.7,8.7,5.8S633.1,169.2,633.3,166.2Z"></path></g></g>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </div>
+      
+      <div class="selection-container">
+        <select id="categorySelect" class="styled-select">
+          <option value="" disabled selected>Select an incident area...</option>
+          <option value="network">Network & Connectivity</option>
+          <option value="vpn">VPN & Remote Access</option>
+          <option value="windows">System & Windows OS</option>
+          <option value="printer">Printers & Hardware</option>
+          <option value="email">Login & Email (Outlook)</option>
+          <option value="software">Apps & SaaS (Teams/Zoom)</option>
+          <option value="monitor">Monitor & Display</option>
+          <option value="peripherals">Peripherals (Mouse/Keyboard)</option>
+          <option value="security">Security & Compliance</option>
+        </select>
+        <button class="btn-start-diag" onclick="handleStart()">Start Diagnostic</button>
+      </div>
+    </div>
+
+    <!-- THINKING BLOCK -->
+    <div class="thinking-block" id="thinkingBlock">
+      <div class="bc-container">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 783.55 354.91" class="bongo-cat" id="bongo-cat-2">
+          <g class="head">
+            <path d="M280.4,221l383.8,62.6a171.4,171.4,0,0,0-9.2-40.5,174,174,0,0,0-28.7-50.5,163.3,163.3,0,0,0,3.2-73.8c-11.6-1.9-42,14.2-44.5,17.5-19.6-24-88.5-52.7-153.7-48.1A78.8,78.8,0,0,0,398,67.1c-9.8,2.9-19,29.7-19.4,33.7a320,320,0,0,0-31.7,23.6c-14,11.8-28.9,24.4-42.5,44.3A173,173,0,0,0,280.4,221Z"></path>
+            <path d="M396.6,178.6c.4.9,2.7,6.5,8.5,8.4s13.4-1.2,17.2-7.9c-.9,7.5,3.8,14.3,10.4,16a14.4,14.4,0,0,0,15-5.7"></path>
+            <path d="M474,179.2a6.6,6.6,0,0,0-4.9,3.6,6,6,0,0,0,1.5,7.3,6,6,0,0,0,7.9-1c2.3-2.6,2-7,.2-8s-5.9,1.6-5.7,3.5,1.9,2.8,3.2,2.3,1.1-2.2,1.1-2.3"></path>
+            <path d="M365.4,168.9c0,.3-.8,3.6,1.5,6a5.9,5.9,0,0,0,7.2,1.4,6.1,6.1,0,0,0,2.2-7.7c-1.5-3.1-5.7-4.5-7.3-3.2s-.8,6,1,6.6,3.3-.7,3.3-2.1-1.5-1.8-1.6-1.9"></path>
+            <g class="headphone headphone-right">
+              <g class="speaker">
+                <path d="M400.7,80.2c-14.1-20.8-40.2.3-50.7,15-8.7,12.2-9.7,30.3,2.8,37.3,5.4-9,11.8-15.6,21-26.2A214.1,214.1,0,0,1,400.7,80.2Z"></path>
+                <path d="M381.5,79.4c-6.6-7.5-9.6-5.8-12.3-5.5-16.3,1.3-32,20.3-27.8,33.9a21.8,21.8,0,0,0,5.9,8.5c1.7-2.6,3.5-5.1,5.4-7.7A150.7,150.7,0,0,1,381.5,79.4Z"></path>
+                <path d="M367.3,77.8a13.1,13.1,0,0,0-5.1-1.8c-8.5-.9-18.7,7.5-18.4,16.1a12.8,12.8,0,0,0,2.6,7c3.1-3.3,6.3-6.8,9.6-10.2S363.6,81.3,367.3,77.8Z"></path>
+              </g>
+              <path class="band" d="M515,40.6c-15.9-4.6-57-14.1-104,2.3a166.9,166.9,0,0,0-60.9,37.3"></path>
+            </g>
+          </g>
+          <g class="music music-right">
+            <g class="note"><g><path d="M368.5,46.5c.5,2.1,1.2,3.5,3.8,6.3s5.1,4.3,6.5,7.2a11.1,11.1,0,0,1,.7,2,10.5,10.5,0,0,1-.7,6.5"></path><path d="M368.5,46.5a20.8,20.8,0,0,0,2.4,11.7c2.3,4.4,5,5.4,6.8,9.5a17.5,17.5,0,0,1,.4,11"></path><line x1="368.5" y1="47.7" x2="368.5" y2="92.8"></line><path d="M368.5,92.8c.1-3.1-4.7-6.3-9-6.3s-8.7,2.7-8.7,5.8,4.8,5.7,8.7,5.8S368.3,95.8,368.5,92.8Z"></path></g></g>
+            <g class="note"><g><polyline points="350 81.7 350 43.5 382.7 50.7 382.7 89.5"></polyline><path d="M350,82.3c0-3.1-4.5-5.7-8.2-5.9s-9.3,2.8-9.2,6,4.7,5.7,8.6,5.7S349.9,85.5,350,82.3Z"></path><path d="M382.7,89.9c0-3.1-4.4-5.7-8.2-5.8s-9.3,2.7-9.2,5.9,4.7,5.7,8.7,5.7S382.7,93.1,382.7,89.9Z"></path></g></g>
+          </g>
+          <g class="table"><polygon points="25.3 158.5 783.2 293 513 354.9 25.3 158.5"></polygon></g>
+          <polygon class="laptop-base" points="103.2 263.6 258.9 219.3 636.5 294.4 452.1 339 103.2 263.6"></polygon>
+          <g class="laptop-keyboard">
+            <polygon points="369.6 265.6 255.3 244.3 380.9 262.3 369.6 265.6"></polygon>
+            <polygon points="235.9 256.4 219.8 253.2 245.3 253.4 235.9 256.4"></polygon>
+            <polygon points="473.1 303.7 248.4 258.9 486.2 300.4 473.1 303.7"></polygon>
+            <polygon points="410.3 300.2 202.7 257.5 422.4 297.1 410.3 300.2"></polygon>
+            <polygon points="448.5 308.1 427 303.7 461.2 304.9 448.5 308.1"></polygon>
+            <polygon points="200.1 264.7 186 261.7 208.9 261.8 200.1 264.7"></polygon>
+            <polygon points="221.1 269.1 206.6 266.1 230.3 266.2 221.1 269.1"></polygon>
+            <polygon points="361.4 298.9 230 271 372.7 295.9 361.4 298.9"></polygon>
+            <polygon points="442.8 279.2 383.7 268.2 455.4 275.9 442.8 279.2"></polygon>
+            <polygon points="524.6 294.4 458.6 282.1 538.6 291 524.6 294.4"></polygon>
+            <polygon points="424.7 312.4 374.6 301.7 437 309.3 424.7 312.4"></polygon>
+            <polygon points="409.1 277.3 397.6 278.8 511.8 296.7 409.1 277.3"></polygon>
+            <polygon points="394.2 274.5 246.7 246.5 382.8 276.8 394.2 274.5"></polygon>
+          </g>
+          <g class="paw paw-right">
+            <path class="down" d="M289.1,181.7c-12.1,9.8-20.6,20.7-20.7,32.1-.2,9,3.8,20.4,13.3,25.2s20.1.6,29.6-3.4c13.4-5.7,23.9-14.6,29.4-21.5"></path>
+            <g class="up">
+              <path d="M327.3,170c-.4-1.4-6.3-18.8-23.5-23.5-.8-.2-18.6-4.7-28.9,6.3-8.4,9.1-6,22.5-4.6,30.2a54.3,54.3,0,0,0,8.1,19.9"></path>
+              <g class="pads">
+                <path d="M297.2,154.8c1-.5,2.7-.1,3,.6s-1.4,2.4-2.6,2.1a1.6,1.6,0,0,1-1.1-1.2A1.6,1.6,0,0,1,297.2,154.8Z"></path>
+                <path d="M285.8,159.4c.3-.4,1-1.1,1.7-.8s.9,1.4.8,2.2-1.8,2.1-2.5,1.5S285.2,160.4,285.8,159.4Z"></path>
+                <path d="M276.9,171c.5-.4,2.7-.3,3.2.6s-.6,1.8-1.4,1.8S276.2,171.6,276.9,171Z"></path>
+                <path d="M296.4,168.6c2.3-.9,6.4,6.3,7.6,9s-5.2,4.5-7.4,6-5.1-6.1-5.9-8.3S293.7,169.8,296.4,168.6Z"></path>
+              </g>
+            </g>
+          </g>
+          <polygon class="terminal-frame" points="93.8 63.3 284.1 73 335.9 230.5 146.2 197.6 93.8 63.3"></polygon>
+          <g class="terminal-code">
+            <line x1="260.2" y1="92.3" x2="212.2" y2="88.7"></line><line x1="197.3" y1="87.5" x2="145.2" y2="83.5"></line><line x1="251" y1="104.2" x2="223.4" y2="101.8"></line><line x1="209.4" y1="100.5" x2="154.4" y2="95.6"></line>
+          </g>
+          <polygon class="laptop-cover" points="103.2 263.6 452.1 339 360.8 12.4 2 2 103.2 263.6"></polygon>
+          <g class="paw paw-left">
+            <g class="up">
+              <path d="M586.6,208.8c-.6-2.3-4.2-15.6-17.2-22.2-2.7-1.3-12.8-6.4-23.6-1.8s-14.6,16.5-14.8,18.4c-1.2,9-.7,18.4,2.4,26.1,2.4,6,7.5,17.2,9.7,20.2"></path>
+              <g class="pads"><path d="M561.4,194.9a2.7,2.7,0,0,1,3,.5c.4,1-1.4,2.4-2.6,2.2a1.5,1.5,0,0,1-1.1-1.3A1.2,1.2,0,0,1,561.4,194.9Z"></path></g>
+            </g>
+            <path class="down" d="M534.1,231.4c-19.7,6-32.9,18.4-34.2,29.1a30.1,30.1,0,0,0,1.7,14.1,24.8,24.8,0,0,0,6.1,8.8c6,5.1,16.8,4,38-3.9a288.7,288.7,0,0,0,46.5-22.1"></path>
+          </g>
+          <g class="headphone headphone-left">
+            <g class="speaker">
+              <path d="M609.5,137.3c-17.1,6.3-20.7,51.4-4.5,67.3,11.3,5.9,8.2.5,14.5-6.3,16.9-8.9,10.1-11,11.5-27.5,8.1-40.1"></path>
+              <path d="M626.5,196.1c2.7-.4,5.9-2.6,9.3-6,6.6-6.6,6.8-16.6,5.8-24s-4.2-16.1-11.3-19.7a18.7,18.7,0,0,0-10.9-1.9"></path>
+              <path d="M631.6,151c-4.5,3.3-.5,27.1,3.8,28.2s6.9-6.6,6.2-13.1S637.4,153.5,631.6,151Z"></path>
+            </g>
+            <path class="band" d="M638.9,157.7c-4-16.8-25.9-61.9-75.3-95.3A155.5,155.5,0,0,0,515,40.6"></path>
+          </g>
+          <g class="music music-left">
+            <g class="note"><g><path d="M633.3,119.9c.6,2,1.3,3.5,3.8,6.3s5.2,4.3,6.5,7.2a6.9,6.9,0,0,1,.7,1.9,10.2,10.2,0,0,1-.7,6.6"></path><line x1="633.3" y1="121.1" x2="633.3" y2="166.2"></line><path d="M633.3,166.2c.2-3.2-4.6-6.3-8.9-6.3s-8.7,2.6-8.7,5.7,4.7,5.7,8.7,5.8S633.1,169.2,633.3,166.2Z"></path></g></g>
+          </g>
+        </svg>
+      </div>
+      <div class="thinking-text" id="thinkingText">Diagnostic in progress...</div>
+    </div>
+
+    <!-- QUESTION AREA (injected dynamically) -->
+    <div id="questionArea"></div>
+
+  </main>
+
+<script>
+// ============================================================
+//  DIAGNOSTIC TREE DATA (ULTRA-DEEP ENTERPRISE VERSION)
+// ============================================================
+const TREE = {
+
+  // ---- NETWORK (Level 3 Deep Dive) ----
+  net_start: { text: "Can you access any website at all?", sub: "Try opening google.com or a known site.", hint: "Primary Check", category: "network", progress: 1, confidence: 10, yes: "net_partial", no: "net_full_outage", unknown: "net_basic_check" },
+  net_basic_check: { text: "Is the Wi-Fi icon visible in the taskbar?", sub: "Look for the radio wave or globe icon.", hint: "UI State", category: "network", progress: 2, confidence: 15, yes: "net_full_outage", no: "net_hardware_switch", unknown: "net_adapter_toggle" },
+  net_hardware_switch: { text: "Does your laptop have a physical Wi-Fi switch or Airplane Mode key?", sub: "Check F-keys or side of the chassis.", hint: "Hardware Toggle", category: "network", progress: 3, confidence: 25, yes: "res_net_phys_switch", no: "net_adapter_toggle", unknown: "net_adapter_toggle" },
+  net_adapter_toggle: { text: "Does disabling and re-enabling the network adapter fix it?", sub: "Right-click adapter > Disable > Enable.", hint: "Driver Reset", category: "network", progress: 3, confidence: 30, yes: "res_adapter_reset_success", no: "net_ip_check", unknown: "net_ip_check" },
+  net_ip_check: { text: "Does 'ipconfig' show an address starting with 169.254.x.x?", sub: "APIPA address indicates DHCP failure.", hint: "DHCP State", category: "network", progress: 4, confidence: 40, yes: "net_dhcp_deep", no: "net_gateway_ping", unknown: "net_gateway_ping" },
+  net_dhcp_deep: { text: "Is the 'DHCP Client' service running in services.msc?", sub: "Check Windows Services list.", hint: "Service Layer", category: "network", progress: 5, confidence: 50, yes: "res_dhcp_fail", no: "res_net_service_down", unknown: "res_dhcp_fail" },
+  net_gateway_ping: { text: "Can you ping your default gateway IP?", sub: "Check 'Default Gateway' in ipconfig, then ping it.", hint: "L3 Reachability", category: "network", progress: 5, confidence: 50, yes: "net_dns_deep", no: "net_arp_check", unknown: "net_cable_check" },
+  net_arp_check: { text: "Does 'arp -a' show the gateway MAC address?", sub: "Checks if L2 resolution is working.", hint: "ARP Resolution", category: "network", progress: 6, confidence: 60, yes: "net_cable_check", no: "res_net_arp_poison", unknown: "net_cable_check" },
+  net_cable_check: { text: "Is the Ethernet cable firmly clicked in at both ends?", sub: "Check PC and Wall/Switch port.", hint: "L1 Physical", category: "network", progress: 7, confidence: 65, yes: "net_switch_port", no: "res_net_cable_unplugged", unknown: "net_switch_port" },
+  net_switch_port: { text: "Are there lights blinking on the network port?", sub: "Green/Amber lights indicate link/activity.", hint: "Link State", category: "network", progress: 8, confidence: 75, yes: "net_duplex_check", no: "res_net_port_dead", unknown: "res_net_port_dead" },
+  net_duplex_check: { text: "Is the link speed showing 100Mbps instead of 1Gbps?", sub: "Check Ethernet Status in Windows.", hint: "Speed/Duplex", category: "network", progress: 9, confidence: 85, yes: "res_net_duplex_mismatch", no: "res_net_vlan_mismatch", unknown: "res_net_vlan_mismatch" },
+  net_partial: { text: "Is the issue specific to internal company sites?", sub: "e.g., Intranet, HR Portal, or Wikis.", hint: "Internal Routing", category: "network", progress: 2, confidence: 25, yes: "net_internal_check", no: "net_external_slow", unknown: "net_dns_deep" },
+  net_internal_check: { text: "Can you ping an internal IP (e.g., 10.1.1.1)?", sub: "Tests routing without name resolution.", hint: "IP Connectivity", category: "network", progress: 3, confidence: 40, yes: "net_dns_deep", no: "vpn_start", unknown: "net_dns_deep" },
+  net_dns_deep: { text: "Does 'nslookup google.com' return a valid IP?", sub: "Verifies DNS query independently of browser.", hint: "DNS Query", category: "network", progress: 4, confidence: 50, yes: "net_proxy_check", no: "net_dns_server_check", unknown: "res_dns_fail_advanced" },
+  net_dns_server_check: { text: "Are you using 8.8.8.8 as your DNS server?", sub: "Check IPv4 properties.", hint: "DNS Config", category: "network", progress: 5, confidence: 60, yes: "res_dns_blocked", no: "net_hosts_check", unknown: "net_hosts_check" },
+  net_proxy_check: { text: "Is 'Automatically detect settings' ON in Proxy settings?", sub: "WPAD protocol check.", hint: "Proxy Autodiscovery", category: "network", progress: 6, confidence: 70, yes: "net_mtu_deep", no: "res_net_proxy_misconfig", unknown: "net_mtu_deep" },
+  net_mtu_deep: { text: "Does 'ping -f -l 1472 google.com' work?", sub: "Tests for packet fragmentation.", hint: "MTU Validation", category: "network", progress: 7, confidence: 80, yes: "net_firewall_check", no: "res_net_mtu_fix", unknown: "net_firewall_check" },
+  net_firewall_check: { text: "Does the issue persist if Windows Firewall is OFF?", sub: "Isolation test.", hint: "Software Firewall", category: "network", progress: 8, confidence: 90, yes: "res_net_isp_throttle", no: "res_net_firewall_block", unknown: "res_net_isp_throttle" },
+  net_external_slow: { text: "Is the lag only on Video calls (Zoom/Teams)?", sub: "UDP packet loss test.", hint: "Protocol Latency", category: "network", progress: 3, confidence: 45, yes: "net_jitter_check", no: "net_signal_strength", unknown: "net_signal_strength" },
+  net_jitter_check: { text: "Is the 'Jitter' value in a speed test over 30ms?", sub: "Check high-precision test results.", hint: "Latency Jitter", category: "network", progress: 4, confidence: 65, yes: "res_net_bufferbloat", no: "net_signal_strength", unknown: "net_signal_strength" },
+  net_signal_strength: { text: "Are you connected to a 2.4GHz Wi-Fi band?", sub: "2.4GHz is prone to interference.", hint: "Frequency Band", category: "network", progress: 5, confidence: 75, yes: "res_net_wifi_interference", no: "res_net_low_signal", unknown: "res_net_low_signal" },
+
+  // ---- VPN (Advanced Session Deep Dive) ----
+  vpn_start: { text: "Are you unable to connect to the VPN at all?", sub: "Initial authentication stage check.", hint: "Handshake Init", category: "vpn", progress: 1, confidence: 15, yes: "vpn_client_check", no: "vpn_connected_issue", unknown: "vpn_client_check" },
+  vpn_client_check: { text: "Does the VPN app say 'No Internet' or 'Socket Error'?", sub: "Connectivity vs App Error.", hint: "Error Pattern", category: "vpn", progress: 2, confidence: 30, yes: "vpn_isp_block", no: "vpn_auth_check", unknown: "vpn_auth_check" },
+  vpn_auth_check: { text: "Is the error 'Authentication Failed' or 'Invalid Password'?", sub: "Credential verification.", hint: "Identity Auth", category: "vpn", progress: 3, confidence: 45, yes: "vpn_mfa_deep", no: "vpn_cert_check", unknown: "vpn_mfa_deep" },
+  vpn_mfa_deep: { text: "Are you typing the 6-digit code correctly (no spaces)?", sub: "Verification of input.", hint: "2FA Input", category: "vpn", progress: 4, confidence: 55, yes: "vpn_auth_reset", no: "res_vpn_mfa_fail", unknown: "vpn_auth_reset" },
+  vpn_auth_reset: { text: "Can you log into the web portal with these credentials?", sub: "SaaS/Portal login test.", hint: "Cross-platform Auth", category: "vpn", progress: 5, confidence: 65, yes: "res_vpn_account_lock", no: "res_vpn_password_expired", unknown: "res_vpn_password_expired" },
+  vpn_cert_check: { text: "Is the 'Workplace Joined' status active on this PC?", sub: "Check Settings > Accounts.", hint: "Device Identity", category: "vpn", progress: 4, confidence: 70, yes: "vpn_protocol_deep", no: "res_vpn_cert_expired", unknown: "vpn_protocol_deep" },
+  vpn_protocol_deep: { text: "Does it work if you switch from IKEv2 to OpenVPN?", sub: "Protocol fallback test.", hint: "Cipher Negotiation", category: "vpn", progress: 5, confidence: 80, yes: "res_vpn_protocol_mismatch", no: "res_vpn_gateway_down", unknown: "res_vpn_gateway_down" },
+  vpn_isp_block: { text: "Does it connect if you use a mobile hotspot?", sub: "ISP/Hotel Wi-Fi bypass test.", hint: "Egress Filter", category: "vpn", progress: 3, confidence: 50, yes: "res_vpn_hotel_block", no: "vpn_client_reinstall", unknown: "vpn_client_reinstall" },
+  vpn_client_reinstall: { text: "Is the 'Virtual Adapter' visible in Dev Manager?", sub: "Driver check.", hint: "Driver Health", category: "vpn", progress: 4, confidence: 70, yes: "res_vpn_fresh_install", no: "res_vpn_rollback", unknown: "res_vpn_fresh_install" },
+  vpn_connected_issue: { text: "Can you ping the internal file server (e.g., FS01)?", sub: "Tests split-tunnel routing.", hint: "Subnet Reachability", category: "vpn", progress: 2, confidence: 35, yes: "vpn_dns_issue", no: "vpn_route_deep", unknown: "vpn_dns_issue" },
+  vpn_dns_issue: { text: "Does ping work for IP but not for server name?", sub: "Isolation of DNS issue.", hint: "Name vs IP", category: "vpn", progress: 3, confidence: 55, yes: "res_vpn_dns_fail", no: "vpn_mtu_check", unknown: "vpn_mtu_check" },
+  vpn_route_deep: { text: "Is 'route print' showing the 10.x.x.x gateway?", sub: "Routing table inspection.", hint: "Route Injection", category: "vpn", progress: 4, confidence: 75, yes: "res_vpn_gateway_block", no: "vpn_ipv6_check", unknown: "vpn_ipv6_check" },
+
+  // ---- WINDOWS / SYSTEM (Kernel & OS Deep Dive) ----
+  win_start: { text: "Is the PC slow even in the 'Sign-in' screen?", sub: "Tests if it's user-profile specific.", hint: "System Context", category: "windows", progress: 1, confidence: 15, yes: "win_resource_deep", no: "win_slow_after_login", unknown: "win_resource_deep" },
+  win_resource_deep: { text: "Is 'System Interrupts' high in Task Manager?", sub: "Indicates hardware/driver IRQ issues.", hint: "Hardware IRQ", category: "windows", progress: 2, confidence: 35, yes: "win_interrupt_check", no: "win_disk_check", unknown: "win_disk_check" },
+  win_interrupt_check: { text: "Does it normalize if you unplug all USB devices?", sub: "Isolating faulty USB controllers.", hint: "Peripheral Isolation", category: "windows", progress: 3, confidence: 60, yes: "res_win_usb_storm", no: "res_win_driver_crash", unknown: "res_win_driver_crash" },
+  win_disk_check: { text: "Is the disk usage consistently 100% for 5+ minutes?", sub: "Excludes temporary bursts.", hint: "I/O Saturation", category: "windows", progress: 3, confidence: 50, yes: "win_disk_type", no: "win_update_check", unknown: "win_update_check" },
+  win_disk_type: { text: "Is this PC using a mechanical HDD?", sub: "Check Performance tab > Disk.", hint: "Hardware Limit", category: "windows", progress: 4, confidence: 70, yes: "res_win_disk_active", no: "res_win_disk_fail", unknown: "res_win_disk_fail" },
+  win_slow_after_login: { text: "Does it normalize after 10 minutes of use?", sub: "Tests for startup congestion.", hint: "Init Phase", category: "windows", progress: 2, confidence: 30, yes: "res_win_startup_trim", no: "win_thermal_deep", unknown: "win_thermal_deep" },
+  win_thermal_deep: { text: "Is the CPU frequency stuck at 0.8GHz?", sub: "Check Task Manager > Performance.", hint: "BD PROCHOT Throttle", category: "windows", progress: 3, confidence: 60, yes: "res_win_thermal_fix", no: "win_update_deep", unknown: "win_update_deep" },
+  win_update_deep: { text: "Is the Windows Update service 'Running'?", sub: "Check services.msc.", hint: "WUA Service", category: "windows", progress: 4, confidence: 70, yes: "win_update_error_check", no: "res_win_system_repair", unknown: "res_win_system_repair" },
+  win_update_error_check: { text: "Do you see error code 0x80070005 or 0x80244017?", sub: "Check update history for specific codes.", hint: "Update Handshake", category: "windows", progress: 5, confidence: 85, yes: "res_win_update_permission", no: "win_comp_store_check", unknown: "win_comp_store_check" },
+  win_bsod_deep: { text: "Is the BSOD occurring during boot?", sub: "Boot loop analysis.", hint: "Boot Phase", category: "windows", progress: 2, confidence: 45, yes: "res_win_disk_fail", no: "win_safe_mode_check", unknown: "win_safe_mode_check" },
+  win_safe_mode_check: { text: "Does it work correctly in Safe Mode?", sub: "Driver isolation.", hint: "Safe Boot", category: "windows", progress: 3, confidence: 65, yes: "res_win_driver_crash", no: "res_win_ram_fault", unknown: "res_win_ram_fault" },
+
+  // ---- PRINTER (Mechanical & Spooler Deep Dive) ----
+  print_start: { text: "Is the printer status 'Offline' in Windows?", sub: "Status check in Control Panel.", hint: "Logical Link", category: "printer", progress: 1, confidence: 15, yes: "print_conn_deep", no: "print_job_check", unknown: "print_conn_deep" },
+  print_conn_deep: { text: "Is 'SNMP Status' enabled in Port settings?", sub: "Known to cause false 'Offline' states.", hint: "SNMP Policy", category: "printer", progress: 2, confidence: 40, yes: "res_print_snmp_fix", no: "print_ping_verify", unknown: "print_ping_verify" },
+  print_ping_verify: { text: "Can you reach the printer's IP from CMD?", sub: "Network reachability.", hint: "ICMP Test", category: "printer", progress: 3, confidence: 55, yes: "res_print_driver_mismatch", no: "res_print_network_ip_clash", unknown: "res_print_network_ip_clash" },
+  print_job_check: { text: "Does it print a 'Test Page' successfully?", sub: "Isolation of app vs driver.", hint: "Subsystem Test", category: "printer", progress: 2, confidence: 35, yes: "res_soft_clear_cache", no: "print_spooler_deep", unknown: "print_spooler_deep" },
+  print_spooler_deep: { text: "Are there .SPL files in \\spool\\PRINTERS?", sub: "Direct queue inspection.", hint: "Spooler Files", category: "printer", progress: 3, confidence: 60, yes: "res_print_spooler_reset", no: "print_hardware_check", unknown: "print_hardware_check" },
+  print_hardware_check: { text: "Is the 'Low Toner' light blinking?", sub: "Physical supply check.", hint: "Consumables", category: "printer", progress: 4, confidence: 75, yes: "res_print_hw_fault", no: "res_print_jam_fix", unknown: "res_print_jam_fix" },
+
+  // ---- EMAIL / OUTLOOK (Auth & Profile Deep Dive) ----
+  email_start: { text: "Can you log into Outlook Web (OWA)?", sub: "Server-side account check.", hint: "Server Status", category: "email", progress: 1, confidence: 20, yes: "email_client_deep", no: "email_auth_deep", unknown: "email_auth_deep" },
+  email_client_deep: { text: "Does it work in 'Outlook /safe' mode?", sub: "Add-in isolation.", hint: "Safe Context", category: "email", progress: 2, confidence: 45, yes: "res_email_addin_disable", no: "email_profile_check", unknown: "email_profile_check" },
+  email_profile_check: { text: "Is your mailbox size over 45GB?", sub: "OST file limit check.", hint: "DB Size", category: "email", progress: 3, confidence: 65, yes: "res_email_ost_fix", no: "res_email_profile_repair", unknown: "res_email_profile_repair" },
+  email_auth_deep: { text: "Do you see a 'Need Password' at bottom right?", sub: "Modern auth prompt check.", hint: "Auth State", category: "email", progress: 2, confidence: 40, yes: "res_email_modern_auth", no: "email_mfa_verify", unknown: "email_mfa_verify" },
+  email_mfa_verify: { text: "Is your mobile app time synchronized?", sub: "MFA drift validation.", hint: "Time Sync", category: "email", progress: 3, confidence: 60, yes: "res_email_mfa_sync", no: "res_email_lockout", unknown: "res_email_lockout" },
+
+  // ============================================================
+  // RESOLUTIONS (Expanded)
+  // ============================================================
+  
+  // -- New & Expanded Resolutions --
+  res_net_phys_switch: { end: true, type: "success", diagnosis: "Physical Hardware Toggle", description: "Wireless was disabled by hardware.", steps: ["Flip the physical switch or press Fn+F2.", "Wait for icon change.", "Reconnect to SSID."] },
+  res_adapter_reset_success: { end: true, type: "success", diagnosis: "NIC State Reset", description: "Driver had a temporary hang.", steps: ["No further action needed.", "Update driver if recurring."] },
+  res_dhcp_fail: { end: true, type: "success", diagnosis: "DHCP Server Timeout", description: "PC failed to get an IP from the router.", steps: ["Restart local router/modem.", "Run: ipconfig /renew.", "Check DHCP pool status."] },
+  res_net_service_down: { end: true, type: "success", diagnosis: "System Service Failure", description: "Core network services are stopped.", steps: ["Run services.msc.", "Restart 'DHCP Client' and 'WLAN AutoConfig'.", "Set to Automatic."] },
+  res_net_arp_poison: { end: true, type: "escalate", diagnosis: "L2 Connectivity / ARP Conflict", description: "MAC address resolution failure.", steps: ["Check for IP address conflicts.", "Scan for rogue devices on the segment.", "Contact Security team."] },
+  res_net_cable_unplugged: { end: true, type: "success", diagnosis: "Physical Layer 1 Link Down", description: "The Ethernet cable was loose/broken.", steps: ["Unplug and replug firmly.", "Replace cable if tab is broken.", "Test with different wall jack."] },
+  res_net_vlan_mismatch: { end: true, type: "escalate", diagnosis: "Switch Configuration Block", description: "Port disabled or wrong VLAN assigned.", steps: ["Note the port ID.", "Contact Network Admin.", "Request port activation."] },
+  res_net_port_dead: { end: true, type: "escalate", diagnosis: "Faulty Infrastructure Hardware", description: "Wall jack or Switch port is dead.", steps: ["Try a different jack.", "Power cycle the edge switch.", "Report hardware failure."] },
+  res_net_duplex_mismatch: { end: true, type: "success", diagnosis: "Speed/Duplex Mismatch", description: "Negotiation failed between PC and Switch.", steps: ["Set NIC to 'Auto-Negotiation'.", "Check for bent pins in cable.", "Force 1Gbps if Auto fails."] },
+  res_dns_fail_advanced: { end: true, type: "success", diagnosis: "DNS Resolver Integrity Failure", description: "PC can't resolve names.", steps: ["Run: ipconfig /flushdns.", "Reset Winsock: netsh winsock reset.", "Restart PC."] },
+  res_dns_blocked: { end: true, type: "escalate", diagnosis: "DNS Filtering Block", description: "External DNS (8.8.8.8) is blocked by firewall.", steps: ["Use company DNS: 10.1.x.x.", "Check Firewall DNS policies.", "Verify egress rules."] },
+  res_net_proxy_misconfig: { end: true, type: "success", diagnosis: "Proxy Setting Hijack", description: "Stale proxy blocking traffic.", steps: ["Disable 'Use a proxy server'.", "Enable 'Auto-detect'.", "Clear browser cache."] },
+  res_net_mtu_fix: { end: true, type: "success", diagnosis: "Packet Fragmentation (MTU)", description: "Packet size exceeds tunnel path.", steps: ["Run: netsh interface ipv4 set subinterface 'Wi-Fi' mtu=1400.", "Test upload speeds."] },
+  res_net_firewall_block: { end: true, type: "success", diagnosis: "Firewall Rule Conflict", description: "Local firewall is blocking app ports.", steps: ["Reset Firewall defaults.", "Add exception for the application.", "Re-enable."] },
+  res_net_isp_throttle: { end: true, type: "escalate", diagnosis: "Upstream Network Congestion", description: "ISP degradation or peak hour load.", steps: ["Check ISP outage map.", "Run bufferbloat test.", "Call ISP support."] },
+  res_net_wifi_interference: { end: true, type: "success", diagnosis: "Signal Interference (2.4GHz)", description: "Microwaves or other APs causing noise.", steps: ["Switch to 5GHz/6GHz band.", "Change Wi-Fi channel on router.", "Move away from electronics."] },
+  res_net_low_signal: { end: true, type: "success", diagnosis: "Wireless Path Loss", description: "Distance from AP is too great.", steps: ["Move closer to AP.", "Add mesh extender.", "Avoid thick walls."] },
+  res_net_bufferbloat: { end: true, type: "success", diagnosis: "Bufferbloat / Queue Delay", description: "Router memory saturated.", steps: ["Stop background streams.", "Enable SQM/QoS.", "Reboot router."] },
+
+  // -- VPN Resolutions --
+  res_vpn_rollback: { end: true, type: "success", diagnosis: "Update Regression", description: "Windows update broke VPN driver.", steps: ["Uninstall latest Quality Update.", "Pause updates for 7 days.", "Roll back driver."] },
+  res_vpn_fresh_install: { end: true, type: "success", diagnosis: "Corrupt VPN Stack", description: "Application files are damaged.", steps: ["Uninstall VPN client.", "Delete config folders.", "Reinstall latest version."] },
+  res_vpn_mfa_fail: { end: true, type: "escalate", diagnosis: "MFA Logic Conflict", description: "Time drift or push notification failure.", steps: ["Sync phone time.", "Re-enroll MFA device.", "Contact IDP support."] },
+  res_vpn_password_expired: { end: true, type: "success", diagnosis: "AD Credential Expiry", description: "Password expired in Active Directory.", steps: ["Go to self-service portal.", "Wait 15m for sync.", "Reconnect with NEW password."] },
+  res_vpn_account_lock: { end: true, type: "escalate", diagnosis: "Security Policy Lockout", description: "Locked due to failed attempts.", steps: ["Call Helpdesk to unlock.", "Identify password-caching apps.", "Update phone password."] },
+  res_vpn_cert_expired: { end: true, type: "escalate", diagnosis: "Machine Certificate Expiry", description: "Domain trust certificate is invalid.", steps: ["Connect to LAN via cable.", "Run: gpupdate /force.", "Wait for auto-renewal."] },
+  res_vpn_protocol_mismatch: { end: true, type: "success", diagnosis: "Handshake Protocol Error", description: "IKEv2/IPsec blocked by local network.", steps: ["Switch to SSL/TLS (TCP 443).", "Enable NAT Traversal.", "Check router ports."] },
+  res_vpn_hotel_block: { end: true, type: "success", diagnosis: "Portal Intercept", description: "Public Wi-Fi requires browser login.", steps: ["Disconnect VPN.", "Open browser, accept terms.", "Reconnect VPN."] },
+  res_vpn_gateway_down: { end: true, type: "escalate", diagnosis: "Central Gateway Offline", description: "VPN server endpoint is down.", steps: ["Try different VPN Region.", "Check company status page."] },
+  res_vpn_dns_fail: { end: true, type: "success", diagnosis: "DNS Suffix Conflict", description: "Internal names not resolving over tunnel.", steps: ["Add DNS suffix in IPv4 properties.", "Flush DNS.", "Set interface metric to 1."] },
+  res_vpn_gateway_block: { end: true, type: "escalate", diagnosis: "Security ACL Block", description: "Firewall blocking internal traffic.", steps: ["Provide VPN IP to Security Team.", "Verify destination port status."] },
+  res_vpn_split_misconfig: { end: true, type: "success", diagnosis: "Routing Table Collision", description: "Internal routes not added to table.", steps: ["Run VPN as Admin.", "Disable local 3rd party firewalls.", "Check 'route print'." ] },
+
+  // -- Windows Resolutions --
+  res_win_ram_fault: { end: true, type: "escalate", diagnosis: "Physical RAM Module Failure", description: "Hardware memory errors detected.", steps: ["Run Windows Memory Diagnostic.", "Reseat RAM sticks.", "Replace faulty modules."] },
+  res_win_disk_fail: { end: true, type: "escalate", diagnosis: "Storage Media Degradation", description: "SSD/HDD reaching end-of-life.", steps: ["Backup files IMMEDIATELY.", "Replace system drive.", "Do not run heavy tests."] },
+  res_win_driver_crash: { end: true, type: "success", diagnosis: "Critical Driver Loop", description: "Kernel driver causing instability.", steps: ["Boot in Safe Mode.", "Uninstall latest GPU/Audio driver.", "Reinstall OEM version."] },
+  res_win_startup_trim: { end: true, type: "success", diagnosis: "Init Congestion", description: "Too many background startup tasks.", steps: ["Task Manager > Startup.", "Disable non-core apps.", "Reboot."] },
+  res_win_disk_active: { end: true, type: "success", diagnosis: "Legacy Hardware Limit", description: "Mechanical HDD too slow for Win10/11.", steps: ["Disable 'SysMain' and 'Search'.", "Upgrade to SSD.", "Check disk fragmentation."] },
+  res_win_update_install: { end: true, type: "success", diagnosis: "Maintenance Overhead", description: "System slow due to active updates.", steps: ["Let updates finish.", "Reboot.", "Clear SoftwareDistribution folder if stuck."] },
+  res_win_system_repair: { end: true, type: "success", diagnosis: "OS File Corruption", description: "Damaged Windows system files.", steps: ["Run: DISM /RestoreHealth.", "Run: sfc /scannow.", "Restart."] },
+  res_win_thermal_fix: { end: true, type: "success", diagnosis: "CPU Thermal Throttling", description: "Overheating causing speed drop.", steps: ["Clean fan vents.", "Check CPU temp (use HWMonitor).", "Apply new thermal paste."] },
+
+  // -- Printer & Email --
+  res_print_snmp_fix: { end: true, type: "success", diagnosis: "SNMP Status Clash", description: "False 'Offline' status in Windows.", steps: ["Printer Properties > Ports > Configure Port.", "Uncheck 'SNMP Status Enabled'.", "OK and Close."] },
+  res_print_spooler_reset: { end: true, type: "success", diagnosis: "Spooler Overflow", description: "Stuck jobs blocking the queue.", steps: ["Restart 'Print Spooler' service.", "Clear \\spool\\PRINTERS folder.", "Try again."] },
+  res_email_ost_fix: { end: true, type: "success", diagnosis: "Corrupt Mailbox DB", description: "OST file is too large or damaged.", steps: ["Close Outlook.", "Rename .ost to .old in AppData.", "Restart to rebuild."] },
+  res_email_addin_disable: { end: true, type: "success", diagnosis: "Plugin Instability", description: "Outlook add-in causing crashes.", steps: ["File > Options > Add-ins.", "Disable COM Add-ins.", "Restart."] },
+  res_email_modern_auth: { end: true, type: "success", diagnosis: "Authentication Handshake Error", description: "Modern auth prompt hidden/stuck.", steps: ["Clear Credential Manager caches.", "Update Office to latest.", "Enable ADAL in Registry."] },
+  res_email_mfa_sync: { end: true, type: "escalate", diagnosis: "MFA Token Drift", description: "Clock mismatch on mobile device.", steps: ["Set phone time to Automatic.", "Sync app manually.", "Refresh token."] },
+  res_email_lockout: { end: true, type: "escalate", diagnosis: "Global Account Lock", description: "Account locked at tenant level.", steps: ["Call Helpdesk.", "Identify login sources.", "Reset Password."] },
+  res_email_profile_repair: { end: true, type: "success", diagnosis: "Outlook Profile Corruption", description: "Registry link to profile is broken.", steps: ["Control Panel > Mail.", "Create NEW profile.", "Set as Default."] },
+
+  // -- Additional Resolutions --
+  res_win_update_permission: { end: true, type: "success", diagnosis: "Windows Update Access Denied", description: "Registry permissions are blocking updates.", steps: ["Run: SubInACL tool to reset permissions.", "Rename SoftwareDistribution folder.", "Restart Windows Update service."] },
+  res_win_usb_storm: { end: true, type: "escalate", diagnosis: "USB Interrupt Storm", description: "A faulty USB device is spamming the CPU.", steps: ["Unplug all non-essential USB devices.", "Update Chipset drivers.", "Check for damaged USB ports."] },
+
+  // ---- APPS & SAAS (SaaS & Desktop Deep Dive) ----
+  soft_start: { text: "Is the issue occurring in multiple different browsers?", sub: "e.g., failing in both Chrome and Edge.", hint: "Engine Isolation", category: "software", progress: 1, confidence: 15, yes: "soft_network_layer", no: "soft_browser_deep", unknown: "soft_browser_deep" },
+  soft_network_layer: { text: "Can you reach the app's login page at all?", sub: "Tests if it's a block vs a rendering issue.", hint: "Access Control", category: "software", progress: 2, confidence: 30, yes: "soft_dns_verify", no: "net_start", unknown: "soft_dns_verify" },
+  soft_dns_verify: { text: "Does the error mention 'DNS_PROBE_FINISHED_NXDOMAIN'?", sub: "Specific browser error code.", hint: "Error Code Mapping", category: "software", progress: 3, confidence: 50, yes: "res_dns_fail_advanced", no: "soft_global_outage", unknown: "soft_global_outage" },
+  soft_global_outage: { text: "Does 'downforeveryoneorjustme.com' show the site as DOWN?", sub: "External outage verification.", hint: "Service Health", category: "software", progress: 4, confidence: 70, yes: "res_vpn_gateway_down", no: "soft_auth_check", unknown: "soft_auth_check" },
+  soft_browser_deep: { text: "Does it work in an Incognito window with ALL extensions OFF?", sub: "Isolates extension interference.", hint: "Extension Audit", category: "software", progress: 2, confidence: 40, yes: "res_soft_extension_clash", no: "soft_cache_deep", unknown: "soft_cache_deep" },
+  soft_cache_deep: { text: "Does clearing only 'Hosted App Data' fix it?", sub: "Specific cache layer in Chrome.", hint: "Cache Granularity", category: "software", progress: 3, confidence: 55, yes: "res_soft_clear_cache", no: "soft_gpu_verify", unknown: "soft_gpu_verify" },
+  soft_gpu_verify: { text: "Do you see black boxes or flickering on the screen?", sub: "Symptoms of GPU acceleration failure.", hint: "Rendering Pipeline", category: "software", progress: 4, confidence: 65, yes: "res_soft_gpu_fix", no: "soft_desktop_check", unknown: "soft_desktop_check" },
+  soft_desktop_check: { text: "Is this a locally installed thick-client (e.g. SAP, ERP)?", sub: "Desktop app vs Web app.", hint: "Client Type", category: "software", progress: 5, confidence: 75, yes: "soft_service_check", no: "res_soft_update_app", unknown: "res_soft_update_app" },
+  soft_service_check: { text: "Are the application's dependency services 'Running'?", sub: "Check Services.msc for SQL/Middleware agents.", hint: "Stack Dependencies", category: "software", progress: 6, confidence: 85, yes: "res_soft_registry_fix", no: "res_soft_service_dead", unknown: "res_soft_registry_fix" },
+
+  // -- Additional Software Resolutions --
+  res_soft_extension_clash: { end: true, type: "success", diagnosis: "Browser Extension Conflict", description: "An ad-blocker or security plugin is breaking the site scripts.", steps: ["Open Extension settings.", "Disable extensions one by one.", "Add an exception for this site."] },
+  res_soft_service_dead: { end: true, type: "escalate", diagnosis: "Middleware Service Failure", description: "The local database or communication agent has stopped.", steps: ["Restart the specific service in Services.msc.", "Check for log errors in C:\\ProgramData.", "Reinstall the middleware client."] },
+  res_soft_clear_cache: { end: true, type: "success", diagnosis: "Stale App Data", description: "Corrupt browser/app cache.", steps: ["Clear cache/cookies.", "Disable Hardware Acceleration.", "Restart."] },
+
+  // ---- MONITOR (mon_) ----
+  mon_start: { text: "Is the monitor completely black?", sub: "No power light or image.", hint: "Display Power", category: "monitor", progress: 1, confidence: 15, yes: "mon_power_check", no: "mon_image_issue", unknown: "mon_power_check" },
+  mon_power_check: { text: "Is the power LED on the monitor glowing?", sub: "Check for Amber or Blue lights.", hint: "LED Status", category: "monitor", progress: 2, confidence: 30, yes: "mon_input_check", no: "res_mon_no_power", unknown: "res_mon_no_power" },
+  mon_input_check: { text: "Have you checked the 'Input Source' (HDMI/DP)?", sub: "Press the 'Input' button on the monitor.", hint: "Signal Source", category: "monitor", progress: 3, confidence: 50, yes: "mon_cable_deep", no: "res_mon_wrong_input", unknown: "mon_cable_deep" },
+  mon_cable_deep: { text: "Is the cable connected to the GPU, not the Motherboard?", sub: "Check the lower ports on the back of the PC.", hint: "Port Location", category: "monitor", progress: 4, confidence: 70, yes: "res_mon_gpu_port", no: "res_mon_cable_swap", unknown: "res_mon_cable_swap" },
+  mon_image_issue: { text: "Is the resolution blurry or incorrect?", sub: "Fuzzy text or black borders.", hint: "Resolution", category: "monitor", progress: 2, confidence: 40, yes: "res_mon_res_fix", no: "mon_flicker_check", unknown: "mon_flicker_check" },
+  mon_flicker_check: { text: "Is the screen flickering or showing artifacts?", sub: "Flashing colors or lines.", hint: "Signal Noise", category: "monitor", progress: 3, confidence: 60, yes: "res_mon_refresh_rate", no: "res_mon_driver_fix", unknown: "res_mon_driver_fix" },
+
+  // ---- PERIPHERALS (per_) ----
+  per_start: { text: "Is the issue with a USB-connected device?", sub: "Mouse, Keyboard, or Headset.", hint: "USB Bus", category: "peripherals", progress: 1, confidence: 20, yes: "per_usb_power", no: "per_wireless_check", unknown: "per_usb_power" },
+  per_usb_power: { text: "Does the device have any lights on?", sub: "Testing for electrical connection.", hint: "Power Check", category: "peripherals", progress: 2, confidence: 40, yes: "per_driver_check", no: "res_per_port_dead", unknown: "res_per_port_dead" },
+  per_wireless_check: { text: "Is it a Bluetooth or 2.4Ghz Wireless device?", sub: "Check for a USB dongle.", hint: "Connectivity Type", category: "peripherals", progress: 2, confidence: 35, yes: "per_battery_check", no: "per_driver_check", unknown: "per_battery_check" },
+  per_battery_check: { text: "Have you replaced the batteries today?", sub: "Test with fresh AAs.", hint: "Power Source", category: "peripherals", progress: 3, confidence: 60, yes: "per_dongle_check", no: "res_per_battery_low", unknown: "per_dongle_check" },
+  per_dongle_check: { text: "Is the USB dongle plugged directly into the PC (no hubs)?", sub: "Hubs cause massive latency.", hint: "Direct Connection", category: "peripherals", progress: 4, confidence: 75, yes: "res_per_interference", no: "res_per_hub_fail", unknown: "res_per_interference" },
+  per_driver_check: { text: "Does it show 'HID-compliant device' in Device Manager?", sub: "Generic driver check.", hint: "Logical Link", category: "peripherals", progress: 3, confidence: 55, yes: "res_per_soft_fix", no: "res_per_hw_fail", unknown: "res_per_hw_fail" },
+
+  // ---- SECURITY & COMPLIANCE (sec_) ----
+  sec_start: { text: "Are you seeing a Bitlocker Recovery screen?", sub: "Blue screen asking for a 48-digit key.", hint: "Encryption", category: "security", progress: 1, confidence: 25, yes: "res_sec_bitlocker_portal", no: "sec_av_check", unknown: "sec_av_check" },
+  sec_av_check: { text: "Is your Antivirus (Defender) showing a 'Threat Found' alert?", sub: "Red/Amber shield in taskbar.", hint: "Malware Detection", category: "security", progress: 2, confidence: 50, yes: "res_sec_quarantine", no: "sec_admin_check", unknown: "sec_admin_check" },
+  sec_admin_check: { text: "Do you get an 'Access Denied' prompt when running apps?", sub: "UAC or Permission error.", hint: "Privilege Level", category: "security", progress: 3, confidence: 75, yes: "res_sec_admin_req", no: "res_sec_policy_sync", unknown: "res_sec_policy_sync" },
+
+  // ---- NEW RESOLUTIONS ----
+  res_mon_no_power: { end: true, type: "success", diagnosis: "Physical Power Failure", description: "Monitor is not receiving electricity.", steps: ["Check power cable at both ends.", "Test with a different wall socket.", "Ensure monitor power button is ON."] },
+  res_mon_wrong_input: { end: true, type: "success", diagnosis: "Input Source Mismatch", description: "Monitor is looking at the wrong port.", steps: ["Cycle through Inputs (HDMI 1, 2, DP).", "Ensure cable is in the selected port."] },
+  res_mon_gpu_port: { end: true, type: "success", diagnosis: "Integrated Graphics Conflict", description: "Cable is in the motherboard, not the GPU.", steps: ["Move HDMI/DP cable to the horizontal ports below.", "Reboot to initialize GPU display."] },
+  res_mon_cable_swap: { end: true, type: "escalate", diagnosis: "Cable Handshake Failure", description: "HDMI/DP cable is faulty or too old.", steps: ["Replace with a known working cable.", "Try HDMI instead of DisplayPort."] },
+  res_mon_res_fix: { end: true, type: "success", diagnosis: "Resolution Scaler Mismatch", description: "Windows is outputting an unsupported resolution.", steps: ["Right-click Desktop > Display settings.", "Set Resolution to (Recommended).", "Update GPU driver."] },
+  res_mon_refresh_rate: { end: true, type: "success", diagnosis: "Refresh Rate Desync", description: "Monitor can't handle current Hz setting.", steps: ["Advanced Display Settings > Refresh Rate.", "Lower to 60Hz and test.", "Enable V-Sync in app."] },
+  res_mon_driver_fix: { end: true, type: "success", diagnosis: "EDID Data Corruption", description: "Monitor driver or GPU state is hung.", steps: ["Unplug monitor power for 30s.", "Press Win+Ctrl+Shift+B to reset GPU.", "Reboot."] },
+  res_per_port_dead: { end: true, type: "success", diagnosis: "USB Port Power Cut", description: "Current port is not providing power.", steps: ["Try a port on the BACK of the PC.", "Remove any USB hubs.", "Check for bent pins."] },
+  res_per_battery_low: { end: true, type: "success", diagnosis: "Power Depletion", description: "Wireless device battery is dead.", steps: ["Replace batteries.", "Check battery orientation.", "Clean contacts."] },
+  res_per_interference: { end: true, type: "success", diagnosis: "RF Interference", description: "2.4Ghz signal blocked by electronics.", steps: ["Move dongle closer to device.", "Use a USB extension cable for dongle.", "Disable nearby 2.4G Wi-Fi."] },
+  res_per_hub_fail: { end: true, type: "success", diagnosis: "USB Hub Overload", description: "Passive hub cannot power this device.", steps: ["Connect directly to PC port.", "Use a Powered (Active) USB hub."] },
+  res_per_soft_fix: { end: true, type: "success", diagnosis: "Input Buffer Hang", description: "Software driver state is stuck.", steps: ["Uninstall from Device Manager.", "Unplug and replug.", "Restart PC."] },
+  res_per_hw_fail: { end: true, type: "escalate", diagnosis: "Peripheral Hardware Failure", description: "Device internal circuit is dead.", steps: ["Test on a different PC.", "Request hardware replacement."] },
+  res_sec_bitlocker_portal: { end: true, type: "success", diagnosis: "Drive Encryption Lockdown", description: "Hardware change triggered Bitlocker.", steps: ["Log into company portal: myaccount.microsoft.com.", "Retrieve 48-digit key.", "Enter key to unlock."] },
+  res_sec_quarantine: { end: true, type: "escalate", diagnosis: "Active Malware Threat", description: "Defender has blocked a malicious file.", steps: ["Do not run the file.", "Run a Full System Scan.", "Contact Security Ops."] },
+  res_sec_admin_req: { end: true, type: "escalate", diagnosis: "Insufficient Privileges", description: "App requires Local Admin rights.", steps: ["Right-click > Run as Admin.", "Contact Helpdesk for LAPS password."] },
+  res_sec_policy_sync: { end: true, type: "success", diagnosis: "Stale Group Policy", description: "Security settings are out of sync.", steps: ["Run: gpupdate /force.", "Reboot while on company network."] },
+
+  // ---- DEEP DIVE EXTENSIONS (Existing Categories) ----
+  net_hosts_check: { text: "Does the C:\\Windows\\System32\\drivers\\etc\\hosts file contain extra entries?", sub: "Check for lines not starting with #.", hint: "Static Overrides", category: "network", progress: 6, confidence: 75, yes: "res_net_hosts_poison", no: "res_dns_fail_advanced", unknown: "res_dns_fail_advanced" },
+  vpn_ipv6_check: { text: "Is IPv6 enabled on your primary network adapter?", sub: "Check adapter properties.", hint: "IPv6 Leakage", category: "vpn", progress: 5, confidence: 85, yes: "res_vpn_ipv6_conflict", no: "res_vpn_split_misconfig", unknown: "res_vpn_split_misconfig" },
+  win_comp_store_check: { text: "Does 'Dism /CheckHealth' report component store corruption?", sub: "Run in Admin CMD.", hint: "WinSxS Integrity", category: "windows", progress: 6, confidence: 90, yes: "res_win_dism_repair", no: "res_win_update_install", unknown: "res_win_update_install" },
+  
+  // ---- DEEP RESOLUTIONS ----
+  res_net_hosts_poison: { end: true, type: "success", diagnosis: "Static Host Hijack", description: "The local hosts file has manual overrides blocking traffic.", steps: ["Open Notepad as Admin.", "Clean C:\\Windows\\System32\\drivers\\etc\\hosts.", "Flush DNS."] },
+  res_vpn_ipv6_conflict: { end: true, type: "success", diagnosis: "IPv6 Tunnel Conflict", description: "IPv6 is taking precedence over the VPN IPv4 routes.", steps: ["Uncheck 'Internet Protocol Version 6' in adapter properties.", "Disable IPv6 in Registry.", "Reconnect VPN."] },
+  res_win_dism_repair: { end: true, type: "success", diagnosis: "Component Store Damage", description: "The Windows Update engine source files are corrupt.", steps: ["Run: DISM /Online /Cleanup-Image /RestoreHealth.", "Wait for 100% completion.", "Retry Windows Update."] },
+};
+
+const CATEGORY_START = { 
+  network: "net_start", 
+  vpn: "vpn_start", 
+  printer: "print_start", 
+  windows: "win_start", 
+  email: "email_start", 
+  software: "soft_start",
+
+  monitor: "mon_start",
+  peripherals: "per_start",
+  security: "sec_start",
+};
+
+const THINKING_PHRASES = [ 
+  "Analyzing physical layer status...", "Querying DHCP lease history...", "Verifying DNS resolution path...", 
+  "Tracing packet fragmentation...", "Checking for routing loops...", "Inspecting ARP table entries...",
+  "Evaluating signal-to-noise ratio...", "Analyzing frame error rates...", "Cross-referencing MAC addresses...",
+  "Querying Active Directory status...", "Validating Kerberos tickets...", "Checking LDAP binding states...",
+  "Verifying MFA token synchronization...", "Inspecting SSL/TLS handshakes...", "Analyzing certificate chains...",
+  "Scanning for kernel panics...", "Reviewing Event Viewer logs...", "Checking memory dump headers...",
+  "Evaluating CPU thermal throttling...", "Inspecting I/O wait states...", "Analyzing page file usage...",
+  "Scanning for driver conflicts...", "Verifying system file integrity...", "Checking registry hive consistency...",
+  "Analyzing print spooler queue...", "Checking fuser assembly status...", "Verifying toner level metrics...",
+  "Inspecting paper path sensors...", "Analyzing PDL rendering errors...", "Checking WSD port mapping...",
+  "Verifying Outlook profile links...", "Checking OST file consistency...", "Analyzing SMTP relay status...",
+  "Inspecting IMAP/POP3 headers...", "Verifying modern auth tokens...", "Checking add-in compatibility...",
+  "Analyzing SaaS endpoint latency...", "Checking browser cache integrity...", "Inspecting GPU acceleration...",
+  "Verifying CDN edge reachability...", "Analyzing WebRTC stream health...", "Checking API response headers...",
+  "Isolating root cause hypothesis...", "Filtering noise from diagnostics...", "Narrowing decision tree nodes...",
+  "Matching symptoms to known patterns...", "Evaluating confidence intervals...", "Finalizing system assessment...",
+  "Synthesizing recovery steps...", "Optimizing troubleshooting path...", "Checking for regression risks...",
+  "Validating infrastructure health...", "Performing heuristic analysis...", "Querying backend service status...",
+  "Mapping network topology...", "Analyzing encryption overhead...", "Checking firewall rule precedence...",
+  "Evaluating system responsiveness...", "Isolating process-level leaks...", "Verifying account permissions..."
+];
+
+let state = { current: null, category: null, history: [], stepCount: 0 };
+let bongoTl = null;
+
+function initBongoCat() {
+  if (bongoTl) return;
+  
+  const selectors = ["#bongo-cat-1", "#bongo-cat-2"];
+  bongoTl = gsap.timeline();
+  
+  selectors.forEach(id => {
+    const s = (sel) => `${id} ${sel}`;
+    const music = { note: s(".music .note") };
+    const cat = {
+      pawRight: { up: s(".paw-right .up"), down: s(".paw-right .down") },
+      pawLeft: { up: s(".paw-left .up"), down: s(".paw-left .down") }
+    };
+    
+    gsap.set(music.note, { scale: 0, autoAlpha: 1 });
+    const animatePaw = (sel) => gsap.fromTo(sel, { autoAlpha: 0 }, {
+      autoAlpha: 1, duration: 0.01, repeatDelay: 0.19, yoyo: true, repeat: -1
+    });
+    
+    bongoTl.add(animatePaw(cat.pawLeft.up), "start")
+           .add(animatePaw(cat.pawRight.down), "start")
+           .add(animatePaw(cat.pawLeft.down), "start+=0.19")
+           .add(animatePaw(cat.pawRight.up), "start+=0.19");
+           
+    gsap.from(`${id} .terminal-code line`, {
+      drawSVG: "0%", duration: 0.1, stagger: 0.1, ease: "none", repeat: -1
+    });
+    
+    const noteElFn = gsap.utils.pipe(gsap.utils.toArray, gsap.utils.shuffle);
+    const noteEls = noteElFn(music.note);
+    const numNotes = Math.floor(noteEls.length / 3);
+    const notesG1 = noteEls.splice(0, numNotes);
+    const notesG2 = noteEls.splice(0, numNotes);
+    const notesG3 = noteEls;
+    
+    const colors = ["#a5ea9b", "#ff61d8", "#569cfa", "#ffcc81", "#7ed1e2", "#a3a4ec", "#67b5c0", "#fd7c6e"];
+    const colorizer = gsap.utils.random(colors, true);
+    const rotator = gsap.utils.random(-50, 50, 1, true);
+    const dir = (amt) => `${gsap.utils.random(["-", "+"])}=${amt}`;
+    
+    const animateNotes = (els) => {
+      els.forEach((el) => {
+        gsap.set(el, { stroke: colorizer(), rotation: rotator(), x: gsap.utils.random(-25, 25, 1) });
+      });
+      return gsap.fromTo(els, { autoAlpha: 1, y: 0, scale: 0 }, {
+        duration: 2, autoAlpha: 0, scale: 1, ease: "none",
+        stagger: { from: "random", each: 0.5 },
+        rotation: dir(gsap.utils.random(20, 30, 1)),
+        x: dir(gsap.utils.random(40, 60, 1)),
+        y: gsap.utils.random(-200, -220, 1),
+        onComplete: () => animateNotes(els),
+      });
+    };
+    
+    bongoTl.add(animateNotes(notesG1), "start").add(animateNotes(notesG2), "start+=0.05").add(animateNotes(notesG3), "start+=0.25");
+  });
+  
+  bongoTl.timeScale(1.6);
+}
+
+function startCategory(cat) {
+  state.category = cat;
+  state.current = CATEGORY_START[cat];
+  state.history = [];
+  state.stepCount = 0;
+  document.getElementById("introBlock").classList.add("hidden");
+  document.getElementById("questionArea").innerHTML = "";
+  showThinking(() => renderQuestion());
+}
+
+function answer(choice) {
+  const node = TREE[state.current];
+  if (!node || node.end) return;
+  state.history.push({ node: state.current, choice });
+  let next = node[choice] || node.yes || node.no || node.unknown;
+  state.current = next;
+  state.stepCount++;
+  const nextNode = TREE[next];
+  if (nextNode.end) showThinking(() => renderResult(nextNode));
+  else showThinking(() => renderQuestion());
+}
+
+function renderQuestion() {
+  const node = TREE[state.current];
+  const area = document.getElementById("questionArea");
+  area.innerHTML = `
+    <div class="message-block">
+      <div class="agent-icon-wrap"><div class="agent-icon-inner"><div class="agent-dot"></div></div></div>
+      <div class="hint-bar"><span class="hint-label">Check Point</span><span>${node.hint || "Diagnostic Analysis"}</span></div>
+      <div class="question-text" id="qText"></div>
+      <div class="question-sub">${node.sub || ""}</div>
+      <div class="conf-bar"><div class="conf-fill" id="confFill" style="width:0%"></div></div>
+      <br>
+      <div class="answer-buttons">
+        <button class="btn btn-yes" onclick="answer('yes')">Yes, Correct</button>
+        <button class="btn btn-no" onclick="answer('no')">No, Incorrect</button>
+        <button class="btn btn-unknown" onclick="answer('unknown')">Skip / Not Sure</button>
+      </div>
+    </div>
+  `;
+  typeText(node.text, document.getElementById("qText"), () => {
+    setTimeout(() => { document.getElementById("confFill").style.width = (node.confidence || 40) + "%"; }, 100);
+  });
+}
+
+function renderResult(node) {
+  const area = document.getElementById("questionArea");
+  const isEscalate = node.type === "escalate";
+  const stepsHTML = (node.steps || []).map((s, i) =>
+    `<div class="step-item"><div class="step-num-circle">${i+1}</div><div class="step-text">${s}</div></div>`
+  ).join("");
+  
+  // Build history HTML
+  const historyHTML = state.history.map((h, i) => {
+    const prevNode = TREE[h.node];
+    return `<div class="history-item"><span>Step ${i+1}: ${prevNode.hint}</span> <strong>${h.choice.toUpperCase()}</strong></div>`;
+  }).join("");
+
+  area.innerHTML = `
+    <div class="result-block visible">
+      <div class="result-header">
+        <div class="result-icon-wrap"><div class="result-icon-inner ${isEscalate ? "escalate" : "success"}">${isEscalate ? "!" : "✓"}</div></div>
+        <div>
+          <div class="result-title">${isEscalate ? "Escalation Required" : "Diagnostic Complete"}</div>
+          <div class="result-subtitle">Final system assessment and recovery steps</div>
+        </div>
+      </div>
+      <span class="result-diagnosis">${node.diagnosis}</span>
+      <p class="result-desc">${node.description}</p>
+      
+      <div class="result-section-label">Action Plan</div>
+      <div class="steps-list">${stepsHTML}</div>
+      
+      <div class="result-section-label">Diagnostic Path (Evidence)</div>
+      <div class="history-list">${historyHTML}</div>
+
+      <div class="result-actions">
+        <button class="btn-restart" onclick="resetAll()">New Diagnostic</button>
+        <button class="btn-secondary" onclick="resetCategory()">Try Again</button>
+      </div>
+    </div>
+  `;
+}
+
+function showThinking(callback) {
+  initBongoCat();
+  const tb = document.getElementById("thinkingBlock");
+  const area = document.getElementById("questionArea");
+  area.innerHTML = "";
+  tb.classList.add("visible");
+  document.getElementById("thinkingText").textContent = THINKING_PHRASES[Math.floor(Math.random() * THINKING_PHRASES.length)];
+  setTimeout(() => { tb.classList.remove("visible"); callback(); }, 1200);
+}
+
+function typeText(text, el, onDone) {
+  el.innerHTML = "";
+  let i = 0;
+  const cursor = document.createElement("span"); cursor.className = "cursor"; el.appendChild(cursor);
+  const itv = setInterval(() => {
+    el.insertBefore(document.createTextNode(text[i]), cursor);
+    if (++i >= text.length) { clearInterval(itv); cursor.remove(); if (onDone) onDone(); }
+  }, 20);
+}
+
+function handleStart() {
+  const sel = document.getElementById("categorySelect");
+  if (sel.value) {
+    startCategory(sel.value);
+  } else {
+    sel.style.borderColor = "var(--no)";
+    setTimeout(() => sel.style.borderColor = "var(--border)", 1000);
+  }
+}
+
+function resetAll() {
+  state = { current: null, category: null, history: [], stepCount: 0 };
+  document.getElementById("introBlock").classList.remove("hidden");
+  document.getElementById("questionArea").innerHTML = "";
+  initBongoCat();
+}
+
+// Initial call to set up the cat on load
+window.onload = () => {
+  initBongoCat();
+};
+
+function resetCategory() {
+  const cat = state.category; resetAll(); if (cat) startCategory(cat);
+}
+</script>
+</body>
+</html>
